@@ -1,0 +1,23 @@
+name: Sync Netdata Dashboard Agent
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # Проверка всеки ден в полунощ
+  workflow_dispatch: # Позволява и ръчно пускане през бутон в GitHub
+
+jobs:
+  check-and-upload:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Дава права за създаване на Releases/Tags
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run sync script
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x ./update_assets.sh
+          ./update_assets.sh

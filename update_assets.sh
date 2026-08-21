@@ -1,16 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Използва текущото репо автоматично в GitHub Actions, 
-# или пада до 'jostreff/netdata-dashboard-assets' при локално пускане
 REPO="${GITHUB_REPOSITORY:-jostreff/netdata-dashboard-assets}"
-
 DASHBOARD_URL="https://app.netdata.cloud/agent.tar.gz"
 ARCHIVE_FILE="agent.tar.gz"
 
 # 1. Функция за извличане на версията от отдалечения архив
 get_remote_dashboard_version() {
-    # Поддържа както curl, така и fetch
     if command -v fetch &>/dev/null; then
         FETCH_CMD="fetch -qo - ${DASHBOARD_URL}"
     else
@@ -24,13 +20,15 @@ get_remote_dashboard_version() {
         awk '{ print length, $0 }' | sort -rn | cut -d" " -f2- | head -1
 }
 
-# 2. Вземаме версията
-VERSION=$(get_remote_dashboard_version)
+# 2. Вземаме чистата версия и ѝ добавяме 'v' отпред
+RAW_VERSION=$(get_remote_dashboard_version)
 
-if [ -z "$VERSION" ]; then
+if [ -z "$RAW_VERSION" ]; then
     echo "❌ Грешка: Не можа да се извлече версията от $DASHBOARD_URL"
     exit 1
 fi
+
+VERSION="v${RAW_VERSION}"
 
 echo "🔍 Намерена версия на Dashboard: $VERSION"
 
@@ -54,7 +52,7 @@ fi
 echo "📤 Качване в GitHub..."
 gh release create "$VERSION" "$ARCHIVE_FILE" \
     --repo "$REPO" \
-    --title "Netdata Dashboard Agent $VERSION" \
+    --title "$VERSION" \
     --notes "Автоматично качена версия на agent.tar.gz ($VERSION)"
 
 echo "🎉 Успешно качена версия $VERSION!"

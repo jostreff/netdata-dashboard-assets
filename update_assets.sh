@@ -2,60 +2,45 @@
 set -euo pipefail
 
 REPO="${GITHUB_REPOSITORY:-jostreff/netdata-dashboard-assets}"
-DASHBOARD_URL="https://app.netdata.cloud/agent.tar.gz"
+BASE_URL="https://app.netdata.cloud"
 ARCHIVE_FILE="agent.tar.gz"
 
-# 1. Функция за извличане на версията от отдалечения архив
-get_remote_dashboard_version() {
-    if command -v fetch &>/dev/null; then
-        FETCH_CMD="fetch -qo - ${DASHBOARD_URL}"
-    else
-        FETCH_CMD="curl -sSL ${DASHBOARD_URL}"
-    fi
+# Work in a temporary directory, removed on exit
+WORK_DIR=$(mktemp -d)
+trap 'rm -rf "$WORK_DIR"' EXIT
+cd "$WORK_DIR"
 
-    $FETCH_CMD 2>/dev/null | \
-        tar -tzf - 2>/dev/null | \
-        grep 'allFiles\..*\.json' | \
-        sed -n 's/.*allFiles\.\(.*\)\.json/\1/p' | \
-        awk '{ print length, $0 }' | sort -rn | cut -d" " -f2- | head -1
-}
+# Download once, so the version and the uploaded file always match
+curl -fsSL -o "$ARCHIVE_FILE" "${BASE_URL}/agent.tar.gz"
 
-# 2. Вземаме чистата версия и ѝ добавяме 'v' отпред
-RAW_VERSION=$(get_remote_dashboard_version)
+# The longest allFiles.<version>.json name carries the dashboard version
+RAW_VERSION=$(tar -tzf "$ARCHIVE_FILE" |
+    sed -n 's/.*allFiles\.\(.*\)\.json$/\1/p' |
+    awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2- | head -1)
 
 if [ -z "$RAW_VERSION" ]; then
-    echo "❌ Грешка: Не можа да се извлече версията от $DASHBOARD_URL"
+    echo "❌ Грешка: Не можа да се извлече версията" >&2
     exit 1
 fi
-
 VERSION="v${RAW_VERSION}"
 
-echo "🔍 Намерена версия на Dashboard: $VERSION"
-
-# 3. Проверка дали тагът съществува в GitHub
 if gh release view "$VERSION" --repo "$REPO" &>/dev/null; then
-    echo "✅ Версията $VERSION вече съществува в $REPO. Няма нужда от обновяване."
+    echo "✅ Версията $VERSION вече съществува."
     exit 0
 fi
 
-echo "🚀 Нова версия ($VERSION) бе намерена! Започва спретването на Release..."
+# NCUL1 requires every recipient to get a copy of the terms
+curl -fsSL -o LICENSE.txt "${BASE_URL}/LICENSE.txt"
+curl -fsSL -o 3D_PARTY_LICENSES.txt "${BASE_URL}/3D_PARTY_LICENSES.txt"
 
-# 4. Изтегляне на файла локално
-echo "📥 Изтегляне на $DASHBOARD_URL..."
-if command -v fetch &>/dev/null; then
-    fetch -o "$ARCHIVE_FILE" "$DASHBOARD_URL"
-else
-    curl -sSL -o "$ARCHIVE_FILE" "$DASHBOARD_URL"
-fi
+cat > release-notes.md <<EOF
+Unmodified mirror of the Netdata UI ${VERSION} (agent.tar.gz) from ${BASE_URL}.
 
-# 5. Създаване на Release и качване на асета
-echo "📤 Качване в GitHub..."
-gh release create "$VERSION" "$ARCHIVE_FILE" \
-    --repo "$REPO" \
-    --title "$VERSION" \
-    --notes "Автоматично качена версия на agent.tar.gz ($VERSION)"
+Licensed under the Netdata Cloud UI License v1.0 (NCUL1), see LICENSE.txt.
+For use with Netdata components only. Not affiliated with Netdata Inc.
+EOF
+
+gh release create "$VERSION" "$ARCHIVE_FILE" LICENSE.txt 3D_PARTY_LICENSES.txt \
+    --repo "$REPO" --title "$VERSION" --notes-file release-notes.md
 
 echo "🎉 Успешно качена версия $VERSION!"
-
-# Почистване
-rm -f "$ARCHIVE_FILE"

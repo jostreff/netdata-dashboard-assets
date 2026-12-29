@@ -23,6 +23,7 @@ if [ -z "$RAW_VERSION" ]; then
     exit 1
 fi
 VERSION="v${RAW_VERSION}"
+VERSIONED_ARCHIVE="agent-${VERSION}.tar.gz"
 
 if gh release view "$VERSION" --repo "$REPO" &>/dev/null; then
     echo "✅ Версията $VERSION вече съществува."
@@ -33,14 +34,17 @@ fi
 curl -fsSL -o LICENSE.txt "${BASE_URL}/LICENSE.txt"
 curl -fsSL -o 3D_PARTY_LICENSES.txt "${BASE_URL}/3D_PARTY_LICENSES.txt"
 
+# Rename the archive so the asset name carries the version
+mv "$ARCHIVE_FILE" "$VERSIONED_ARCHIVE"
+
 cat > release-notes.md <<EOF
-Unmodified mirror of the Netdata UI ${VERSION} (agent.tar.gz) from ${BASE_URL}.
+Unmodified mirror of the Netdata UI ${VERSION} (${VERSIONED_ARCHIVE}) from ${BASE_URL}.
 
 Licensed under the Netdata Cloud UI License v1.0 (NCUL1), see LICENSE.txt.
 For use with Netdata components only. Not affiliated with Netdata Inc.
 EOF
 
-gh release create "$VERSION" "$ARCHIVE_FILE" LICENSE.txt 3D_PARTY_LICENSES.txt \
+gh release create "$VERSION" "$VERSIONED_ARCHIVE" LICENSE.txt 3D_PARTY_LICENSES.txt \
     --repo "$REPO" --title "$VERSION" --notes-file release-notes.md
 
 echo "🎉 Успешно качена версия $VERSION!"
